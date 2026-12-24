@@ -1,17 +1,44 @@
 {
-  "name": "backend",
+  "name": "blog-platform-backend",
   "version": "1.0.0",
-  "description": "",
+  "description": "REST API for the Rust & Powder Blue blog platform (Express + MongoDB)",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "seed": "node src/seed.js",
+    "seed:demo": "node src/seed.js --demo",
+    "test": "jest --runInBand --forceExit"
   },
-  "keywords": [],
-  "author": "",
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "blog",
+    "express",
+    "mongodb"
+  ],
   "license": "ISC",
   "dependencies": {
+    "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
     "express": "^4.19.1",
-    "mongoose": "^8.2.2"
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.2.2",
+    "multer": "^2.0.0",
+    "sanitize-html": "2.13.0",
+    "slugify": "^1.6.6"
+  },
+  "devDependencies": {
+    "jest": "^30.0.0",
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 60000
   }
 }
