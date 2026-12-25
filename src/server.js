@@ -15,6 +15,10 @@ async function start() {
   mongoose.set('strictQuery', true);
   await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10000 });
   console.log('MongoDB connected');
+  // Optional, idempotent bootstrap (categories, admin from ADMIN_* env vars, demo articles). Enable with SEED_ON_START=1.
+  if (process.env.SEED_ON_START === '1') {
+    await require('./seed').seed({ demo: process.env.SEED_DEMO === '1' });
+  }
   const server = app.listen(env.port, () => console.log(`API listening on port ${env.port}`));
 
   const shutdown = () => server.close(() => mongoose.connection.close().then(() => process.exit(0)));

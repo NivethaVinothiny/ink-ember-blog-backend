@@ -71,9 +71,7 @@ const DEMO = [
   },
 ];
 
-async function seed() {
-  const demo = process.argv.includes('--demo');
-  await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10000 });
+async function seed({ demo = false } = {}) {
 
   for (const [name, description] of CATEGORIES) {
     if (!(await Category.findOne({ name }))) await Category.create({ name, description });
@@ -104,10 +102,17 @@ async function seed() {
     }
     console.log('Demo content ready');
   }
-  await mongoose.disconnect();
 }
 
-seed().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+module.exports = { seed };
+
+if (require.main === module) {
+  (async () => {
+    await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10000 });
+    await seed({ demo: process.argv.includes('--demo') });
+    await mongoose.disconnect();
+  })().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}
