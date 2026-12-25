@@ -3,6 +3,15 @@ const env = require('./config/env');
 const app = require('./app');
 
 async function start() {
+  // Ops helper (off by default): print this host's public egress IP so it can be added to an Atlas IP allow-list.
+  if (process.env.LOG_EGRESS_IP === '1') {
+    try {
+      const r = await fetch('https://api.ipify.org', { signal: AbortSignal.timeout(5000) });
+      console.log(`[ops] egress ip: ${(await r.text()).trim()}`);
+    } catch (e) {
+      console.log(`[ops] could not determine egress ip: ${e.message}`);
+    }
+  }
   mongoose.set('strictQuery', true);
   await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10000 });
   console.log('MongoDB connected');
