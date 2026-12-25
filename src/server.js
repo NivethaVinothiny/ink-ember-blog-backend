@@ -17,7 +17,8 @@ async function start() {
   console.log('MongoDB connected');
   // Optional, idempotent bootstrap (categories, admin from ADMIN_* env vars, demo articles). Enable with SEED_ON_START=1.
   if (process.env.SEED_ON_START === '1') {
-    await require('./seed').seed({ demo: process.env.SEED_DEMO === '1' });
+    // Sample content must never stop the API from coming up.
+    await require('./seed').seed({ demo: process.env.SEED_DEMO === '1' }).catch((e) => console.error('Seed failed (continuing):', e.message));
   }
   const server = app.listen(env.port, () => console.log(`API listening on port ${env.port}`));
 

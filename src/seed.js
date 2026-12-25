@@ -8,71 +8,14 @@ const mongoose = require('mongoose');
 const env = require('./config/env');
 const { User, Category, Article } = require('./models');
 
-const CATEGORIES = [
-  ['Design', 'Visual culture, typography and the craft of making things look right.'],
-  ['Technology', 'Tools, code and the ideas shaping how we build.'],
-  ['Culture', 'Essays on art, books, film and everyday life.'],
-  ['Travel', 'Places worth the detour, and the stories they hold.'],
-  ['Wellbeing', 'Slow living, routines and looking after your mind.'],
-];
+const crypto = require('crypto');
+const { CATEGORIES, AUTHORS, ENRICH, NEW_ARTICLES, img } = require('./seedData');
+const { makeExcerpt } = require('./utils/content');
 
-const p = (...t) => t.map((x) => `<p>${x}</p>`).join('');
-const DEMO = [
-  {
-    title: 'The Quiet Return of Editorial Design on the Web',
-    category: 'Design', tags: ['typography', 'layout', 'web'], featured: true,
-    content:
-      p('For a decade the web optimised for speed of scanning: cards, carousels and endless feeds. Lately something quieter is happening. Designers are borrowing from print again — generous margins, confident serif headlines and a clear sense of hierarchy.',
-        'The result is not nostalgia. It is a recognition that long-form reading deserves room to breathe.') +
-      '<h2>Hierarchy is a promise</h2>' +
-      p('A headline tells you what matters; a deck tells you why; the body rewards you for staying. When each layer is consistent, readers learn the rules in seconds and stop thinking about the interface at all.') +
-      '<blockquote>Good typography is invisible. Great typography is felt.</blockquote>' +
-      p('Start with a restrained palette, one display typeface and one text typeface, and let whitespace do the heavy lifting.'),
-  },
-  {
-    title: 'Building a REST API You Will Still Enjoy in a Year',
-    category: 'Technology', tags: ['node', 'api', 'architecture'], featured: true,
-    content:
-      p('Most APIs do not fail because of a clever bug. They fail because nobody can remember why a route behaves the way it does.') +
-      '<h2>Make the boring parts boring</h2>' +
-      '<ul><li>Validate input at the edge and fail with useful messages.</li><li>Keep authorisation checks next to the data they protect.</li><li>Return the same error shape everywhere.</li></ul>' +
-      p('Consistency is a feature. A new teammate should be able to guess the shape of an endpoint before reading its code.'),
-  },
-  {
-    title: 'Why Slow Mornings Make Better Days',
-    category: 'Wellbeing', tags: ['routine', 'focus'], featured: true,
-    content:
-      p('The phone stays in another room for the first thirty minutes. Water, a window, something warm to drink. It sounds trivial, and that is the point.') +
-      '<h2>Protect the first hour</h2>' +
-      p('What you do before the world reaches you sets the tone for everything that follows. Treat that hour as the one part of the day that belongs entirely to you.'),
-  },
-  {
-    title: 'Three Days in Lisbon Without a Checklist',
-    category: 'Travel', tags: ['portugal', 'city-guide'],
-    content:
-      p('Lisbon rewards wandering. Climb a hill with no destination, stop when a tiled facade catches the light, and eat whatever the neighbourhood is eating.') +
-      '<h2>Where to start</h2>' +
-      p('Begin in Alfama before the crowds, drift down toward the river and finish with sunset from a miradouro. Everything else is a bonus.'),
-  },
-  {
-    title: 'Reading Slowly in a Fast Culture',
-    category: 'Culture', tags: ['books', 'attention'],
-    content:
-      p('Finishing fewer books, but remembering them. That is the quiet promise of slow reading.') +
-      p('Keep a pencil nearby, argue with the margins and let a good paragraph sit for a day before moving on.'),
-  },
-  {
-    title: 'A Practical Guide to Colour Palettes That Age Well',
-    category: 'Design', tags: ['colour', 'branding'],
-    content:
-      p('Trends fade; relationships between colours do not. Pair one warm, earthy tone with a cool, quiet one and give both plenty of neutral space.') +
-      '<h2>Start with contrast</h2>' +
-      p('Check every text and background pair for legibility first, then decide how much personality the rest of the palette can carry.'),
-  },
-];
+const DAY = 86400000;
+const isDemo = (user) => !!user && /@demo\.example$/.test(user.email || '');
 
 async function seed({ demo = false } = {}) {
-
   for (const [name, description] of CATEGORIES) {
     if (!(await Category.findOne({ name }))) await Category.create({ name, description });
   }
@@ -87,21 +30,55 @@ async function seed({ demo = false } = {}) {
     } else console.log('Admin already exists');
   } else console.log('ADMIN_EMAIL / ADMIN_PASSWORD not set – skipping admin creation');
 
-  if (demo) {
-    const email = 'editor@demo.example';
-    let author = await User.findOne({ email });
-    if (!author) {
-      author = await User.create({ name: 'Maya Linden', email, password: process.env.DEMO_PASSWORD || require('crypto').randomBytes(12).toString('hex') + 'a1', bio: 'Writer and designer exploring how things look, work and feel.' });
+  if (!demo) return;
+
+  // Demo writers (never touched if they already exist; passwords are random and not recoverable).
+  const authors = {};
+  for (const [key, a] of Object.entries(AUTHORS)) {
+    let u = await User.findOne({ email: a.email });
+    if (!u) {
+      u = await User.create({
+        name: a.name, email: a.email, bio: a.bio,
+        password: (key === 'maya' && process.env.DEMO_PASSWORD) || `${crypto.randomBytes(12).toString('hex')}aA1`,
+      });
     }
-    const cats = Object.fromEntries((await Category.find()).map((c) => [c.name, c._id]));
-    let i = 0;
-    for (const d of DEMO) {
-      if (await Article.findOne({ title: d.title })) continue;
-      const publishedAt = new Date(Date.now() - i++ * 86400000 * 2);
-      await Article.create({ ...d, category: cats[d.category], author: author._id, status: 'published', publishedAt });
-    }
-    console.log('Demo content ready');
+    authors[key] = u;
   }
+  const cats = Object.fromEntries((await Category.find()).map((c) => [c.name, c._id]));
+
+  // 1) Enrich the original demo stubs – only while they are still untouched demo content.
+  let enriched = 0;
+  for (const [title, e] of Object.entries(ENRICH)) {
+    const a = await Article.findOne({ title }).populate('author', 'email');
+    if (!a || !isDemo(a.author)) continue; // never modify user-created content
+    let changed = false;
+    if (!a.coverImage) { a.coverImage = img(e.cover); changed = true; }
+    if (!a.excerpt) { a.excerpt = e.excerpt; changed = true; }
+    if (a.readingTime <= 1 && e.content && a.content.length < 900) { a.content = e.content; a.excerpt = e.excerpt; changed = true; }
+    if (!a.views && e.views) { a.views = e.views; changed = true; }
+    if (changed) { a.author = a.author._id; await a.save(); enriched++; }
+  }
+
+  // 2) Create missing sample articles (matched by title, so re-running never duplicates or overwrites).
+  let created = 0;
+  for (const d of NEW_ARTICLES) {
+    if (await Article.findOne({ title: d.title })) continue;
+    await Article.create({
+      title: d.title,
+      excerpt: d.excerpt || makeExcerpt(d.content),
+      content: d.content,
+      coverImage: img(d.cover),
+      category: cats[d.category],
+      tags: d.tags,
+      author: authors[d.author]._id,
+      status: 'published',
+      featured: !!d.featured,
+      views: d.views || 0,
+      publishedAt: new Date(Date.now() - d.daysAgo * DAY - (d.daysAgo ? 3600000 * 2 : 0)),
+    });
+    created++;
+  }
+  console.log(`Demo content ready (${created} created, ${enriched} enriched)`);
 }
 
 module.exports = { seed };
