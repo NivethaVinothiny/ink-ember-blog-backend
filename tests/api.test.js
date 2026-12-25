@@ -17,15 +17,23 @@ async function signup(name, email) {
 
 let alice, bob, admin, cat;
 
+const clearDb = async () => {
+  for (const c of Object.values(mongoose.connection.collections)) await c.deleteMany({});
+};
+
 beforeAll(async () => {
   let uri = process.env.TEST_MONGODB_URI;
-  if (!uri) {
+  if (uri) {
+    // Safety: never run destructive tests against anything that is not clearly a test database.
+    const dbName = new URL(uri).pathname.replace('/', '');
+    if (!/test/i.test(dbName)) throw new Error(`Refusing to run tests against non-test database "${dbName}"`);
+    await mongoose.connect(uri);
+  } else {
     const { MongoMemoryServer } = require('mongodb-memory-server');
     mem = await MongoMemoryServer.create();
-    uri = mem.getUri();
+    await mongoose.connect(mem.getUri(), { dbName: `blogtest_${Date.now()}` });
   }
-  await mongoose.connect(uri, { dbName: `blogtest_${Date.now()}` });
-  await mongoose.connection.dropDatabase();
+  await clearDb();
   await Promise.all([User.init(), Category.init()]);
   cat = await Category.create({ name: 'Design' });
   alice = await signup('Alice', 'alice@test.dev');
@@ -35,7 +43,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await mongoose.connection.dropDatabase();
+  if (mongoose.connection.readyState === 1) await clearDb();
   await mongoose.disconnect();
   if (mem) await mem.stop();
 });
