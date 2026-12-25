@@ -22,10 +22,9 @@ const userSchema = new Schema(
   { timestamps: true }
 );
 
-userSchema.pre('save', async function hash(next) {
-  if (!this.isModified('password')) return next();
+userSchema.pre('save', async function hash() {
+  if (!this.isModified('password')) return;
   this.password = await bcrypt.hash(this.password, 12);
-  next();
 });
 
 userSchema.methods.comparePassword = function compare(plain) {
@@ -50,9 +49,8 @@ const categorySchema = new Schema(
   { timestamps: true }
 );
 
-categorySchema.pre('validate', function makeSlug(next) {
+categorySchema.pre('validate', function makeSlug() {
   if (this.isModified('name')) this.slug = slugify(this.name, { lower: true, strict: true });
-  next();
 });
 
 /* --------------------------------------------------------------- Article */
@@ -79,13 +77,12 @@ const articleSchema = new Schema(
 articleSchema.index({ status: 1, publishedAt: -1 });
 articleSchema.index({ tags: 1 });
 
-articleSchema.pre('validate', function prepare(next) {
+articleSchema.pre('validate', function prepare() {
   if (!this.slug) {
     const base = slugify(this.title, { lower: true, strict: true }).slice(0, 60) || 'article';
     this.slug = `${base}-${crypto.randomBytes(3).toString('hex')}`;
   }
   if (this.isModified('content')) this.readingTime = readingTime(this.content);
-  next();
 });
 
 /* --------------------------------------------------------------- Comment */
