@@ -71,13 +71,26 @@ Send the token as `Authorization: Bearer <token>`.
 npm test
 ```
 - `tests/unit.test.js` – sanitising, helpers, auth guards, validation, CORS (no database needed).
-- `tests/api.test.js` – full integration suite (auth, permissions, article lifecycle, search/filter/pagination, likes/bookmarks/comments, admin, uploads). It starts `mongodb-memory-server` automatically, or set `TEST_MONGODB_URI` to use an existing MongoDB instance. In a network-restricted environment where the MongoDB binary cannot be downloaded, point `TEST_MONGODB_URI` at a local/Atlas database.
+- `tests/api.test.js` – full integration suite (auth, permissions, article lifecycle, search/filter/pagination, likes/bookmarks/comments, admin, uploads). It starts `mongodb-memory-server` automatically, or set `TEST_MONGODB_URI` to an existing database (its name **must contain "test"** – the suite refuses to run against anything else because it clears all collections).
+- `scripts/ci-run-tests.js` – runs the suite, then (if `LIVE_API_URL` is set) `scripts/live-smoke.js`, an end-to-end check of a **deployed** API/site that registers throw-away users, exercises the article lifecycle and admin API, and cleans up after itself.
+
+**Latest results (Dec 2026):** 28/28 Jest tests passing against MongoDB Atlas (13 unit + 15 database integration), and 38/38 live smoke checks passing against the deployed API and frontend. `npm audit --omit=dev` reports 0 vulnerabilities.
+
+## Live deployment
+| | URL |
+|---|---|
+| API | https://ink-ember-api.onrender.com (`/api/health`) |
+| Frontend | https://ink-ember-web.onrender.com |
+
+Hosted on Render (Singapore, free plan) with MongoDB Atlas. Free services sleep after inactivity; the first request can take ~30 s.
 
 ## Deployment (Render + MongoDB Atlas)
-1. Create a free Atlas cluster, a database user, and allow network access (`0.0.0.0/0` for Render's free tier). Copy the connection string.
-2. On Render choose **New → Blueprint** and select this repository (`render.yaml` is included), or create a Web Service manually (build `npm ci`, start `npm start`).
-3. Set `MONGODB_URI` and `CLIENT_ORIGIN` (your Netlify URL); `JWT_SECRET` is generated automatically.
-4. After the first deploy run the seed once from the Render shell (or locally with the production URI): `ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run seed`.
-5. Verify `GET https://<service>.onrender.com/api/health` returns `"database":"connected"`.
+1. Create (or reuse) an Atlas cluster, add a database user restricted to this app's database, and add Render's outbound IP ranges (shown under *Connect → Outbound* on the service) to the Atlas network access list.
+2. On Render create a **Web Service** from this repository: build `npm ci`, start `npm start`, health check `/api/health` (or use the included `render.yaml` Blueprint).
+3. Set environment variables: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET` (long random string), `CLIENT_ORIGIN` (the frontend URL).
+4. To bootstrap the first admin and categories set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SEED_ON_START=1` (and `SEED_DEMO=1` for sample articles). The seed is idempotent and never overwrites existing accounts. Remove `SEED_ON_START` afterwards if you prefer.
+5. Verify `GET /api/health` returns `"database":"connected"`.
 
-> Free Render services sleep after inactivity; the first request may take ~30 s.
+Set `LOG_EGRESS_IP=1` once to print the instance's public IP in the logs (useful for Atlas allow-listing).
+
+> Render does not auto-deploy from GitHub unless its GitHub app has access to the repository; otherwise trigger deploys manually after pushing.
